@@ -1,0 +1,87 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Foundation\Auth\User as Authenticatable;
+use Illuminate\Notifications\Notifiable;
+
+class User extends Authenticatable
+{
+    use HasFactory, Notifiable, SoftDeletes, HasUuids;
+
+    protected $fillable = [
+        'full_name', 'email', 'phone', 'password', 'role',
+        'avatar_url', 'kyc_status', 'is_verified',
+        'business_name', 'business_address', 'cac_number',
+        'rating', 'review_count',
+        'email_verified_at', 'phone_verified_at',
+        'identity_verified_at', 'identity_type', 'identity_number',
+        'kyc_documents', 'settings', 'fcm_token',
+        'voucher_balance', 'last_login_at',
+        'confirmation_token', 'account_confirmed_at',
+        'kyc_rejection_reason',
+    ];
+
+    protected $hidden = ['password', 'remember_token', 'fcm_token'];
+
+    protected $casts = [
+        'email_verified_at'    => 'datetime',
+        'phone_verified_at'    => 'datetime',
+        'identity_verified_at' => 'datetime',
+        'account_confirmed_at' => 'datetime',
+        'last_login_at'        => 'datetime',
+        'is_verified'          => 'boolean',
+        'kyc_documents'        => 'array',
+        'settings'             => 'array',
+        'rating'               => 'float',
+        'voucher_balance'      => 'float',
+    ];
+
+    // ─── Relationships ──────────────────────────────────────
+    public function listings()
+    {
+        return $this->hasMany(Listing::class, 'vendor_id');
+    }
+
+    public function subscriptions()
+    {
+        return $this->hasMany(Subscription::class, 'vendor_id');
+    }
+
+    public function activeSubscription()
+    {
+        return $this->hasOne(Subscription::class, 'vendor_id')
+            ->where('status', 'active')
+            ->where('end_date', '>', now())
+            ->latest();
+    }
+
+    public function favorites()
+    {
+        return $this->hasMany(Favorite::class);
+    }
+
+    public function transactions()
+    {
+        return $this->hasMany(Transaction::class);
+    }
+
+    public function chats()
+    {
+        return $this->hasMany(Chat::class, 'buyer_id')
+            ->orWhere('vendor_id', $this->id);
+    }
+
+    // ─── Accessors ──────────────────────────────────────────
+    public function getCanPostListingAttribute(): bool
+    {
+        return $this->kyc_status === 'verified' &&
+               $this->subscriptions()
+                    ->where('status', 'active')
+                    ->where('end_date', '>', now())
+                    ->exists();
+    }
+}
